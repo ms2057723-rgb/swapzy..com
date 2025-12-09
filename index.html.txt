@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Swapzy: التدوير الذكي</title>
+    <!-- PWA Meta Tags for Android/Chrome -->
+    <meta name="theme-color" content="#059669">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="https://placehold.co/192x192/059669/ffffff?text=SZ">
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load React and Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom styles for responsiveness and appearance */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Slate 100 equivalent */
+        }
+        .max-w-md {
+            max-width: 420px;
+        }
+        /* Custom scrollbar for mobile */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none; /* IE and Edge */
+            scrollbar-width: none; /* Firefox */
+        }
+        /* Keyframe for fade-in effect */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.3s ease-out;
+        }
+        /* Custom range input styling */
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #059669; /* Emerald 600 */
+            cursor: pointer;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            box-shadow: 0 0 2px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="root" class="mx-auto"></div>
+
+    <script type="text/babel">
+        // Destructure necessary components from global Lucide object
+        const { useState, useEffect } = React;
+        const { Camera, Home, ShoppingBag, Recycle, Heart, DollarSign, ArrowRight, Check, Info, Scissors, Sparkles, Wrench, User, Edit2, Phone, Save, Image: ImageIcon, X, MapPin, Truck } = lucide;
+
+        // =================================================================
+        // *** خطوة هامة جداً: أدخل مفتاح API الخاص بك هنا.
+        // اتركها فارغة ("") لاستخدام البيانات التجريبية فقط.
+        // =================================================================
+        const apiKey = "Gemini API "; 
+
+        // دالة لاستدعاء Gemini API
+        const analyzeImageWithGemini = async (base64Image) => {
+          // محاكاة تأخير التحليل
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          
+          try {
+            const imageBase64 = base64Image.split(',')[1];
+            const response = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [
+                      {
+                        text: `أنت خبير أزياء واستدامة. قم بتحليل صورة الملابس هذه بدقة. أعد النتائج بصيغة JSON فقط:
+                        1. itemName: اسم القطعة بالعربية. يجب أن يكون اسماً تصنيفياً مثل "بنطلون جينز أزرق" أو "فستان صيفي قطني".
+                        2. description: وصف مختصر جداً.
+                        3. condition: الحالة (ممتازة، جيدة، تحتاج صيانة، متهالكة).
+                        4. actions: قائمة خطوات للإصلاح أو التنظيف (مصفوفة strings). يجب أن تتضمن خطوات عملية مثل "غسيل عميق لإزالة البقع"، "خياطة زر مفقود"، "إصلاح درز ممزق"، "تأكيد جودة السحاب". إذا كانت الحالة متهالكة، اتركها فارغة.
+                        5. decision: القرار الأنسب (resell: للبيع، donate: للتبرع، recycle: لإعادة التدوير).
+                        6. upcyclingIdea: فكرة للتحويل إذا كانت الحالة "متهالكة" وإلا null.
+                        7. priceEstimate: سعر تقديري كرقم صحيح فقط (مثال: 150) بدون عملة، إذا كانت القطعة للبيع أو التبرع وإلا 0.
+                        ` 
+                      },
+                      { inlineData: { mimeType: "image/jpeg", data: imageBase64 } }
+                    ]
+                  }],
+                  generationConfig: { responseMimeType: "application/json" }
+                })
+              }
+            );
+            const data = await response.json();
+            const textResult = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (textResult) {
+                return JSON.parse(textResult);
+            }
+            throw new Error("Invalid JSON response");
+          } catch (error) {
+            console.error("AI Error:", error);
+            // Fallback Test Data (بيانات تجريبية إذا لم يتم إدخال مفتاح الـ API)
+            return {
+              itemName: "قميص قطني (بيانات تجريبية)",
+              description: "قطعة مريحة وعملية، مناسبة للاستخدام اليومي.",
+              condition: "جيدة",
+              actions: ["غسيل عميق لإزالة البقع", "كي سريع", "تأكيد جودة الدرزات"],
+              decision: "resell",
+              upcyclingIdea: null,
+              priceEstimate: 85
+            };
+          }
+        };
+
+        // --- المكونات المساعدة ---
+        const Button = ({ children, onClick, variant = 'primary', className = '', disabled = false }) => {
+          const baseStyle = "w-full py-3.5 rounded-2xl font-bold transition-all duration-200 flex items-center justify-center gap-2 active:scale-95 shadow-md disabled:opacity-50 disabled:cursor-not-allowed";
+          const variants = {
+            primary: "bg-emerald-600 text-white hover:bg-emerald-700",
+            secondary: "bg-white text-emerald-800 border-2 border-emerald-200 hover:bg-emerald-50",
+            recycle: "bg-teal-600 text-white hover:bg-teal-700",
+            danger: "bg-red-50 text-red-500 hover:bg-red-100",
+            success: "bg-green-500 text-white hover:bg-green-600",
+          };
+          return <button onClick={onClick} disabled={disabled} className={`${baseStyle} ${variants[variant]} ${className}`}>{children}</button>;
+        };
+
+        const Badge = ({ children, color }) => (
+          <span className={`px-3 py-1 rounded-full text-xs font-bold ${color}`}>{children}</span>
+        );
+
+        // اللوجو المحدث باستخدام صورة URL
+        const NewSwapzyLogo = ({ size = 28, className = '' }) => (
+          <div className={`w-[${size}px] h-[${size}px] flex items-center justify-center overflow-hidden`}>
+            <img src="https://i.imgur.com/8QzXy2S.png" alt="Swapzy Logo" className="w-full h-full object-contain" onError={(e) => { e.target.onerror = null; e.target.src="https://placehold.co/100x100/34D399/ffffff?text=SZ" }}/>
+          </div>
+        );
+
+        // دالة لتحديد فئة المنتج بناءً على الاسم
+        const getItemCategory = (itemName) => {
+            const lowerName = itemName.toLowerCase();
+            if (lowerName.includes('بنطلون') || lowerName.includes('جينز')) return 'بناطيل';
+            if (lowerName.includes('قميص') || lowerName.includes('تيشيرت') || lowerName.includes('بلوزة')) return 'قمصان';
+            if (lowerName.includes('جاكيت') || lowerName.includes('معطف')) return 'جاكيتات';
+            if (lowerName.includes('فستان') || lowerName.includes('تنورة')) return 'فساتين';
+            if (lowerName.includes('حذاء') || lowerName.includes('شبشب')) return 'أحذية';
+            return 'متنوع';
+        };
+
+        // دالة إنشاء عنصر سوق
+        const createMarketItem = (analysisResult, selectedImage, editableItemName, userPrice) => {
+          const finalPriceValue = analysisResult.decision === 'donate' ? 0 : (parseInt(userPrice) || analysisResult.priceEstimate || 0);
+          const finalPriceText = finalPriceValue === 0 ? 'مجاناً' : `${finalPriceValue} ج.م`;
+
+          return {
+            id: Date.now(),
+            title: editableItemName,
+            price: finalPriceText,
+            status: analysisResult.decision === 'donate' ? 'تبرع' : 'بيع',
+            image: selectedImage,
+            condition: analysisResult.condition,
+            category: getItemCategory(editableItemName),
+            aiAssessment: analysisResult.decision, 
+            originalPriceEstimate: analysisResult.priceEstimate,
+            maintenanceTips: analysisResult.actions,
+            description: analysisResult.description,
+          };
+        };
+
+        // --- المكونات الرئيسية (ProductDetail, Checkout) ---
+
+        // 4. شاشة تفاصيل المنتج (Product Detail)
+        const ProductDetail = ({ item, goBack, onCheckout }) => {
+            const priceValue = item.price === 'مجاناً' ? 0 : parseInt(item.price.replace(' ج.م', ''));
+            const isWorthBuying = item.condition !== 'متهالكة' && item.aiAssessment !== 'recycle';
+            const assessmentText = isWorthBuying 
+                ? "توصية Swapzy: يستحق الحصول عليه! القطعة بحالة جيدة أو تحتاج لإصلاح بسيط، وسعرها عادل مقارنة بتقييم الذكاء الاصطناعي."
+                : "توصية Swapzy: قد تحتاج القطعة لجهد أكبر في الصيانة. نوصي بالشراء إذا كنت تخطط لعملية تحويل (Upcycling).";
+            
+            const assessmentColor = isWorthBuying ? 'bg-emerald-500' : 'bg-amber-500';
+
+            return (
+                <div className="min-h-screen bg-slate-50 pb-20 animate-fade-in">
+                    <header className="sticky top-0 z-10 bg-white/90 backdrop-blur-sm p-4 border-b border-slate-100 flex items-center gap-3">
+                        <button onClick={goBack} className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200">
+                            <ArrowRight size={20} className="rotate-180" />
+                        </button>
+                        <h2 className="text-xl font-bold text-slate-800">تفاصيل المنتج</h2>
+                    </header>
+
+                    <div className="p-5 space-y-6">
+                        {/* صورة المنتج */}
+                        <div className="w-full aspect-square bg-slate-100 rounded-3xl overflow-hidden shadow-lg">
+                            <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                        </div>
+
+                        <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 space-y-4">
+                            <h1 className="text-2xl font-black text-slate-800">{item.title}</h1>
+                            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+                                <span className="text-3xl font-bold text-emerald-600">{item.price}</span>
+                                <Badge color={item.status === 'بيع' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}>
+                                    {item.status}
+                                </Badge>
+                            </div>
+
+                            <p className="text-slate-600 text-sm leading-relaxed">{item.description || "وصف إضافي: قطعة ملابس أنيقة وعملية."}</p>
+                            
+                            <div className="text-sm space-y-2 pt-2">
+                                <p className="flex items-center gap-2 text-slate-700"><Info size={16} className="text-emerald-500"/> **الحالة:** <span className="font-bold">{item.condition}</span></p>
+                                <p className="flex items-center gap-2 text-slate-700"><ShoppingBag size={16} className="text-emerald-500"/> **التصنيف:** <span className="font-bold">{item.category}</span></p>
+                            </div>
+                        </div>
+
+                        {/* نصائح Swapzy / تقييم الشراء */}
+                        <div className={`rounded-2xl p-4 text-white shadow-md ${assessmentColor}`}>
+                            <div className="flex items-center gap-3 mb-2">
+                                <Sparkles size={20} className="text-white"/>
+                                <h4 className="font-bold text-base">تقييم Swapzy الذكي</h4>
+                            </div>
+                            <p className="text-sm opacity-90 leading-relaxed">{assessmentText}</p>
+                        </div>
+
+                        {/* نصائح الصيانة (إن وجدت) */}
+                        {(item.maintenanceTips && item.maintenanceTips.length > 0) && (
+                            <div className="bg-white rounded-2xl border border-slate-100 p-4">
+                                <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2 text-sm"><Wrench size={16}/> نصائح البائع للمحافظة عليها:</h4>
+                                <ul className="space-y-2 list-none p-0">
+                                    {item.maintenanceTips.map((tip, i) => (
+                                        <li key={i} className="flex gap-2 text-sm text-slate-600">
+                                            <Check size={16} className="text-emerald-500 shrink-0" /> {tip}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* زر الشراء/الحصول */}
+                    <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto p-4 bg-white shadow-2xl border-t border-slate-100 z-20">
+                        <Button onClick={() => onCheckout(item)}>
+                            <Truck size={20} /> {item.status === 'تبرع' ? 'احصل على المنتج مجاناً' : 'احصل على المنتج الآن'}
+                        </Button>
+                    </div>
+                </div>
+            );
+        };
+
+        // 5. شاشة إنهاء عملية الشراء (Checkout)
+        const Checkout = ({ item, goBack, onConfirmPurchase }) => {
+            const isDonation = item.status === 'تبرع';
+            const priceText = item.price.replace(' ج.م', '').replace('مجاناً', '0').trim();
+            const priceValue = parseInt(priceText) || 0;
+            const shippingFee = 30;
+            const total = priceValue + shippingFee;
+            
+            const [name, setName] = useState('');
+            const [phone, setPhone] = useState('');
+            const [address, setAddress] = useState('');
+            const [isConfirmed, setIsConfirmed] = useState(false);
+
+            const handleSubmit = () => {
+                if (!name || !phone || !address) {
+                    // Use a custom message box or alert replacement instead of native alert
+                    console.log("الرجاء ملء جميع حقول التواصل أولاً.");
+                    // For this environment, we'll stick to a simple log/UI change since native alerts are blocked.
+                    return;
+                }
+                setIsConfirmed(true);
+                // محاكاة تأكيد الشراء/الطلب بعد ثوانٍ قليلة
+                setTimeout(() => {
+                     onConfirmPurchase(item);
+                }, 1500);
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 pb-20 animate-fade-in">
+                    <header className="sticky top-0 z-10 bg-white/90 backdrop-blur-sm p-4 border-b border-slate-100 flex items-center gap-3">
+                        <button onClick={goBack} className="p-2 bg-slate-100 rounded-full text-slate-600 hover:bg-slate-200">
+                            <ArrowRight size={20} className="rotate-180" />
+                        </button>
+                        <h2 className="text-xl font-bold text-slate-800">{isDonation ? 'تأكيد الطلب' : 'إنهاء عملية الشراء'}</h2>
+                    </header>
+
+                    <div className="p-5 space-y-6">
+                        {/* ملخص الطلب */}
+                        <div className="bg-white rounded-3xl p-5 shadow-lg border-2 border-emerald-100">
+                            <h3 className="text-xl font-black text-slate-800 mb-4">ملخص الطلب</h3>
+                            <div className="flex items-center gap-4 mb-4">
+                                <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 shrink-0">
+                                    <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                                </div>
+                                <div>
+                                    <p className="font-bold text-slate-700">{item.title}</p>
+                                    <p className="text-sm text-slate-500">الحالة: {item.condition}</p>
+                                </div>
+                            </div>
+                            
+                            <div className="border-t border-slate-100 pt-3 space-y-2">
+                                <div className="flex justify-between font-medium text-slate-700">
+                                    <span>سعر المنتج:</span>
+                                    <span>{item.price}</span>
+                                </div>
+                                <div className="flex justify-between font-medium text-slate-700">
+                                    <span>رسوم الشحن:</span>
+                                    <span className="text-amber-600">{shippingFee} ج.م</span>
+                                </div>
+                                <div className="flex justify-between font-black text-lg text-emerald-600 border-t border-slate-200 pt-2 mt-2">
+                                    <span>الإجمالي المطلوب:</span>
+                                    <span>{total} ج.م</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* معلومات التواصل والشحن */}
+                        <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 space-y-4">
+                            <h3 className="text-xl font-black text-slate-800 flex items-center gap-2"><MapPin size={20} className="text-emerald-600"/> معلومات الشحن</h3>
+                            
+                            <input 
+                                type="text" 
+                                placeholder="الاسم الكامل" 
+                                value={name} 
+                                onChange={(e) => setName(e.target.value)}
+                                className="w-full p-3 border border-slate-200 rounded-xl focus:border-emerald-500 outline-none"
+                            />
+                            <input 
+                                type="tel" 
+                                placeholder="رقم الهاتف" 
+                                value={phone} 
+                                onChange={(e) => setPhone(e.target.value)}
+                                className="w-full p-3 border border-slate-200 rounded-xl focus:border-emerald-500 outline-none"
+                            />
+                            <textarea 
+                                placeholder="العنوان التفصيلي" 
+                                value={address} 
+                                onChange={(e) => setAddress(e.target.value)}
+                                rows="3"
+                                className="w-full p-3 border border-slate-200 rounded-xl focus:border-emerald-500 outline-none resize-none"
+                            />
+                        </div>
+                    </div>
+
+                    {/* زر التأكيد */}
+                    <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto p-4 bg-white shadow-2xl border-t border-slate-100 z-20">
+                        <Button onClick={handleSubmit} disabled={isConfirmed || !name || !phone || !address} variant={isConfirmed ? 'success' : 'primary'}>
+                            {isConfirmed ? (
+                                <>
+                                    <Check size={20} /> تم تأكيد طلبك بنجاح!
+                                </>
+                            ) : (
+                                <>
+                                    تأكيد الطلب ودفع الإجمالي: {total} ج.م
+                                </>
+                            )}
+                        </Button>
+                    </div>
+                </div>
+            );
+        };
+
+
+        // --- التطبيق الرئيسي ---
+        function App() {
+          // حالة المستخدم (البروفايل)
+          const [userProfile, setUserProfile] = useState({
+            name: 'أحمد هندسة',
+            phone: '01000000000',
+            avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ahmed'
+          });
+
+          // حالة التنقل
+          const [currentView, setCurrentView] = useState('splash');
+          const [selectedMarketItem, setSelectedMarketItem] = useState(null);
+          
+          // حالة الفحص والنتائج
+          const [selectedImage, setSelectedImage] = useState(null);
+          const [isAnalyzing, setIsAnalyzing] = useState(false);
+          const [analysisResult, setAnalysisResult] = useState(null);
+          
+          // Editable item name
+          const [editableItemName, setEditableItemName] = useState(''); 
+          
+          // حالة عملية البيع
+          const [sellMode, setSellMode] = useState(false); 
+          const [userPrice, setUserPrice] = useState('');
+
+          // بيانات السوق (للتخزين المؤقت)
+          const [marketItems, setMarketItems] = useState([]);
+
+          // حالة الفلترة
+          const allCategories = ['قمصان', 'بناطيل', 'جاكيتات', 'فساتين', 'أحذية']; 
+          const [filterCategory, setFilterCategory] = useState('الكل');
+          const [maxPrice, setMaxPrice] = useState(500); 
+
+          // خيارات الأفاتار الجاهزة
+          const avatars = [
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Felix',
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Aneka',
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Bob',
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Sara', 
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Jack',
+            'https://api.dicebear.com/7.x/avataaars/svg?seed=Mila'
+          ];
+
+          // مزامنة اسم القطعة القابل للتعديل عند تغيير نتيجة التحليل
+          useEffect(() => {
+            if (analysisResult) {
+                setEditableItemName(analysisResult.itemName);
+                // تعيين السعر العادل كقيمة افتراضية لخانة السعر
+                setUserPrice(analysisResult.priceEstimate.toString());
+            }
+          }, [analysisResult]);
+
+          // دالة الفلترة
+          const filteredMarketItems = marketItems.filter(item => {
+              const isCategoryMatch = filterCategory === 'الكل' || item.category === filterCategory;
+              const itemPriceText = item.price.replace(' ج.م', '').replace('مجاناً', '0').trim();
+              const itemPrice = parseInt(itemPriceText) || 0; 
+
+              const isPriceMatch = itemPrice <= maxPrice;
+              
+              return isCategoryMatch && isPriceMatch;
+          });
+
+          // --- الوظائف ---
+
+          const processImage = async (imageData) => {
+            setSelectedImage(imageData);
+            setCurrentView('analysis');
+            setIsAnalyzing(true);
+            setSellMode(false); 
+            setUserPrice('');
+            
+            const result = await analyzeImageWithGemini(imageData);
+            setAnalysisResult(result);
+            setIsAnalyzing(false);
+            setCurrentView('result');
+          };
+
+          const handleImageUpload = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              const reader = new FileReader();
+              reader.onloadend = () => processImage(reader.result);
+              reader.readAsDataURL(file);
+            }
+          };
+
+          const handleProfileImageUpload = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              const reader = new FileReader();
+              reader.onloadend = () => setUserProfile({...userProfile, avatar: reader.result});
+              reader.readAsDataURL(file);
+            }
+          };
+
+          const useDemoImage = async () => {
+            const demoImg = 'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?auto=format&fit=crop&q=80&w=600';
+            try {
+                const response = await fetch(demoImg);
+                const blob = await response.blob();
+                const reader = new FileReader();
+                reader.onloadend = () => processImage(reader.result);
+                reader.readAsDataURL(blob);
+            } catch (e) { processImage(demoImg); }
+          };
+          
+          const handleFinalizeAction = (actionType) => {
+            // إنشاء المنتج باستخدام دالة المساعدة
+            const newItem = createMarketItem(
+                { ...analysisResult, decision: actionType }, 
+                selectedImage, 
+                editableItemName, 
+                userPrice
+            );
+            
+            setMarketItems([newItem, ...marketItems]);
+            setAnalysisResult(null); 
+            setSelectedImage(null);
+            setSellMode(false);
+            setEditableItemName('');
+            setCurrentView('marketplace');
+          };
+
+          const handleCheckout = (item) => {
+            setSelectedMarketItem(item);
+            setCurrentView('checkout');
+          };
+
+          const handleConfirmPurchase = (item) => {
+            // محاكاة إتمام عملية الشراء (يمكن إضافة منطق Firebase هنا لاحقاً)
+            // استخدام console.log كبديل عن alert
+            console.log(`تم إرسال طلبك للحصول على ${item.title}. سيتم التواصل معك قريباً!`);
+            setCurrentView('marketplace'); // العودة إلى السوق
+            setSelectedMarketItem(null);
+          };
+
+          // --- شاشات التطبيق (Rendering) ---
+          
+          let content;
+
+          if (currentView === 'profile') {
+            // Profile View
+             content = (
+              <div className="min-h-screen bg-slate-50 p-6 pb-24 relative animate-fade-in">
+                <header className="flex items-center gap-4 mb-8">
+                    <button onClick={() => setCurrentView('home')} className="p-2 bg-white rounded-full shadow-sm text-slate-600 hover:bg-slate-100">
+                        <ArrowRight size={20} className="rotate-180" />
+                    </button>
+                    <h2 className="text-xl font-bold text-slate-800">تعديل الملف الشخصي</h2>
+                </header>
+
+                <div className="space-y-6">
+                    <div className="flex flex-col items-center">
+                        <div className="w-32 h-32 rounded-full border-4 border-white shadow-lg overflow-hidden mb-4 relative group">
+                            <img src={userProfile.avatar} alt="Profile" className="w-full h-full object-cover" />
+                            <label className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                                <Edit2 className="text-white" />
+                                <input type="file" accept="image/*" onChange={handleProfileImageUpload} className="hidden" />
+                            </label>
+                        </div>
+                        
+                        <div className="w-full">
+                            <p className="text-sm text-slate-500 mb-3 font-medium">أو اختر شخصية كرتونية:</p>
+                            <div className="flex gap-3 overflow-x-auto pb-4 hide-scrollbar">
+                                {avatars.map((av, idx) => (
+                                    <button key={idx} onClick={() => setUserProfile({...userProfile, avatar: av})} className={`w-14 h-14 rounded-full border-2 overflow-hidden shrink-0 transition-all ${userProfile.avatar === av ? 'border-emerald-500 scale-110' : 'border-transparent'}`}>
+                                        <img src={av} alt="Avatar" />
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                        <div>
+                            <label className="text-sm font-bold text-slate-700 mb-1 block">الاسم</label>
+                            <div className="relative">
+                                <User className="absolute right-3 top-3.5 text-slate-400" size={18} />
+                                <input 
+                                    type="text" 
+                                    value={userProfile.name} 
+                                    onChange={(e) => setUserProfile({...userProfile, name: e.target.value})}
+                                    className="w-full pr-10 pl-4 py-3 bg-slate-50 rounded-xl border border-slate-200 focus:border-emerald-500 focus:outline-none transition-colors"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="text-sm font-bold text-slate-700 mb-1 block">رقم الهاتف</label>
+                            <div className="relative">
+                                <Phone className="absolute right-3 top-3.5 text-slate-400" size={18} />
+                                <input 
+                                    type="tel" 
+                                    value={userProfile.phone} 
+                                    onChange={(e) => setUserProfile({...userProfile, phone: e.target.value})}
+                                    className="w-full pr-10 pl-4 py-3 bg-slate-50 rounded-xl border border-slate-200 focus:border-emerald-500 focus:outline-none transition-colors"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    <Button onClick={() => setCurrentView('home')}>
+                        <Save size={18} /> حفظ التغييرات
+                    </Button>
+                </div>
+              </div>
+            );
+          } else if (currentView === 'splash') {
+            // Splash View
+            return (
+              <div className="h-screen bg-gradient-to-br from-emerald-600 to-teal-800 flex flex-col items-center justify-center p-6 text-white relative overflow-hidden">
+                <div className="bg-white/20 p-8 rounded-full backdrop-blur-md mb-8 animate-pulse">
+                  <NewSwapzyLogo size={80} />
+                </div>
+                <h1 className="text-5xl font-black mb-4 tracking-tighter">Swapzy</h1>
+                <p className="text-xl opacity-90 text-center leading-relaxed">
+                  التدوير الذكي يبدأ من هنا
+                </p>
+                <div className="absolute bottom-10 w-full px-6">
+                  <Button variant="secondary" onClick={() => setCurrentView('home')}>
+                    ابدأ الآن <ArrowRight size={20} className="rotate-180" />
+                  </Button>
+                </div>
+              </div>
+            );
+          } else if (currentView === 'analysis') {
+            // Analysis View
+            return (
+              <div className="h-screen bg-slate-900 flex flex-col items-center justify-center p-6 relative overflow-hidden">
+                {selectedImage && <img src={selectedImage} alt="Analysing" className="absolute inset-0 w-full h-full object-cover opacity-40 blur-sm" />}
+                <div className="z-10 bg-white/10 backdrop-blur-xl p-8 rounded-3xl w-full max-w-sm border border-emerald-500/50 shadow-2xl text-center">
+                    <Sparkles size={48} className="text-emerald-400 mx-auto mb-4 animate-spin-slow" />
+                    <h2 className="text-2xl font-bold text-white mb-2">جاري تحليل الأنسجة...</h2>
+                    <p className="text-emerald-300 text-sm">Swapzy يحدد حالة القطعة وسعرها العادل</p>
+                </div>
+              </div>
+            );
+          } else if (currentView === 'productDetail' && selectedMarketItem) {
+            // Product Detail View
+            return <ProductDetail item={selectedMarketItem} goBack={() => { setCurrentView('marketplace'); setSelectedMarketItem(null); }} onCheckout={handleCheckout} userProfile={userProfile} />;
+          } else if (currentView === 'checkout' && selectedMarketItem) {
+            // Checkout View
+            return <Checkout item={selectedMarketItem} goBack={() => setCurrentView('productDetail')} onConfirmPurchase={handleConfirmPurchase} />;
+          } else {
+            // Main App Container (Includes home, camera, result, marketplace)
+
+            let mainContent;
+
+            if (currentView === 'home') {
+                // HOME VIEW
+                 mainContent = (
+                  <div className="space-y-8 animate-fade-in">
+                    <div className="bg-gradient-to-tr from-emerald-600 to-teal-700 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden group cursor-pointer" 
+                         onClick={() => {
+                           if(analysisResult) setCurrentView('result');
+                           else setCurrentView('camera');
+                         }}>
+                      <div className="relative z-10">
+                        <Badge color="bg-emerald-500/50 text-white mb-3 inline-block">فحص الذكاء الاصطناعي 🧠</Badge>
+                        <h2 className="text-2xl font-bold mb-2">نصلّح ولا نبيع؟</h2>
+                        <p className="text-emerald-100 text-sm mb-4 max-w-[75%]">صور ملابسك، وسنحدد لك أفضل خيار (بيع، تبرع، تدوير).</p>
+                        <div className="bg-white text-emerald-700 w-fit px-4 py-2 rounded-xl font-bold text-sm shadow-md flex items-center gap-2">
+                           {analysisResult ? 'عرض نتيجة الفحص' : 'ابدأ الفحص الآن'} <Camera size={16} />
+                        </div>
+                      </div>
+                      <Recycle className="absolute -bottom-4 -left-4 text-emerald-800/30 rotate-12 transition-transform group-hover:rotate-0" size={130} />
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between items-end mb-4">
+                        <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                          <ShoppingBag className="text-emerald-600" size={20} /> سوق Swapzy
+                        </h3>
+                        <button onClick={() => setCurrentView('marketplace')} className="text-sm text-emerald-600 font-bold hover:text-emerald-700">شاهد الكل <ArrowRight size={14} className="inline rotate-180" /></button>
+                      </div>
+                      
+                      {marketItems.length === 0 ? (
+                          <div className="bg-white rounded-2xl p-6 text-center shadow-md border border-slate-100">
+                              <ShoppingBag size={32} className="text-slate-400 mx-auto mb-2" />
+                              <p className="text-slate-600 font-medium">لم يتم إضافة أي منتجات بعد. ابدأ الفحص الآن لإضافة أول قطعة للسوق!</p>
+                          </div>
+                      ) : (
+                          <div className="grid grid-cols-2 gap-4">
+                              {marketItems.slice(0, 4).map(item => ( 
+                                  <div key={item.id} onClick={() => { setSelectedMarketItem(item); setCurrentView('productDetail'); }} className="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 hover:shadow-md transition-shadow cursor-pointer">
+                                      <div className="aspect-square bg-slate-100 rounded-xl mb-3 overflow-hidden relative">
+                                          <span className={`absolute top-2 right-2 text-[10px] font-bold px-2 py-1 rounded-full text-white shadow-sm z-10 ${item.status === 'بيع' ? 'bg-emerald-500' : 'bg-blue-500'}`}>
+                                              {item.status}
+                                          </span>
+                                          <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                                      </div>
+                                      <h4 className="font-bold text-slate-800 text-sm truncate">{item.title}</h4>
+                                      <p className="text-emerald-600 font-bold text-xs mt-1">{item.price}</p>
+                                  </div>
+                              ))}
+                          </div>
+                      )}
+                    </div>
+                  </div>
+                );
+            } else if (currentView === 'camera') {
+                // CAMERA VIEW
+                mainContent = (
+                  <div className="flex flex-col h-[70vh] justify-center space-y-6 animate-fade-in">
+                     {analysisResult && (
+                         <div className="bg-blue-50 p-4 rounded-xl flex justify-between items-center border border-blue-100 mb-2">
+                             <span className="text-blue-800 text-sm font-bold">لديك فحص سابق محفوظ</span>
+                             <button onClick={() => setCurrentView('result')} className="text-xs bg-blue-600 text-white px-3 py-1.5 rounded-lg hover:bg-blue-700">عرضه</button>
+                         </div>
+                     )}
+
+                    <div className="text-center space-y-1">
+                      <h2 className="text-2xl font-bold text-slate-800">صورة الملابس</h2>
+                      <p className="text-slate-500 text-sm">التقط صورة واضحة للحصول على أفضل تقييم</p>
+                    </div>
+
+                    <label className="w-full aspect-[4/3] border-4 border-dashed border-emerald-200 rounded-3xl flex flex-col items-center justify-center bg-emerald-50/50 cursor-pointer hover:bg-emerald-50 transition-colors relative overflow-hidden group">
+                      <div className="z-10 flex flex-col items-center">
+                        <div className="bg-emerald-100 p-4 rounded-full mb-4 group-hover:scale-110 transition-transform shadow-sm">
+                          <Camera size={40} className="text-emerald-600" />
+                        </div>
+                        <span className="font-bold text-emerald-700">اضغط للكاميرا</span>
+                        <span className="text-xs text-emerald-500 mt-1">أو اختر من المعرض</span>
+                      </div>
+                      <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                    </label>
+                    
+                    <Button variant="secondary" onClick={useDemoImage} className="mt-4">
+                       <ImageIcon size={18} /> تجربة بصورة جاهزة
+                    </Button>
+                  </div>
+                );
+            } else if (currentView === 'result' && analysisResult) {
+                // RESULT VIEW
+                mainContent = (
+                  <div className="space-y-5 pb-10 animate-fade-in">
+                    <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 flex gap-4 items-center relative overflow-hidden">
+                       <button onClick={() => { setAnalysisResult(null); setCurrentView('camera'); }} className="absolute top-3 left-3 p-1.5 bg-slate-100 rounded-full text-slate-400 hover:text-red-500">
+                            <X size={16} />
+                       </button>
+                      <div className="w-20 h-20 bg-slate-100 rounded-2xl overflow-hidden shrink-0">
+                        <img src={selectedImage} alt="Item" className="w-full h-full object-cover" />
+                      </div>
+                      <div>
+                        <Badge color="bg-emerald-100 text-emerald-800 mb-1 inline-block">تم التحليل</Badge>
+                        <input
+                            type="text"
+                            value={editableItemName}
+                            onChange={(e) => setEditableItemName(e.target.value)}
+                            className="font-bold text-lg text-slate-800 leading-tight border-b border-slate-300 bg-transparent w-full focus:border-emerald-500 outline-none"
+                        />
+                        <p className="text-slate-500 text-xs mt-1">الحالة: {analysisResult.condition}</p>
+                      </div>
+                    </div>
+
+                    {!sellMode ? (
+                        <div className={`rounded-3xl p-6 text-white shadow-lg transition-all duration-300 ${
+                          analysisResult.decision === 'recycle' ? 'bg-teal-700' : 'bg-emerald-600'
+                        }`}>
+                          <div className="flex justify-between items-start mb-4">
+                            <div>
+                              <h3 className="text-lg font-medium opacity-90">اقتراح Swapzy</h3>
+                              <p className="text-3xl font-black mt-1">
+                                {analysisResult.decision === 'recycle' ? 'إعادة تدوير' : 'بيع أو تبرع'}
+                              </p>
+                            </div>
+                            <div className="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                              {analysisResult.decision === 'recycle' ? <Recycle size={32} /> : <DollarSign size={32} />}
+                            </div>
+                          </div>
+                          <div className="bg-black/10 rounded-xl p-3 text-sm leading-relaxed backdrop-blur-sm">
+                            {analysisResult.decision === 'recycle' 
+                              ? `القماش متهالك. نقترح تحويله لشيء مفيد (انظر الأفكار بالأسفل).`
+                              : `حالتها ${analysisResult.condition}. يمكنك بيعها بسعر جيد أو التبرع بها.`}
+                          </div>
+                        </div>
+                    ) : (
+                        <div className="bg-white rounded-3xl p-6 shadow-lg border-2 border-emerald-100 animate-slide-up">
+                            <h3 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2">
+                                <DollarSign className="text-emerald-600" /> حدد سعر البيع
+                            </h3>
+                            
+                            <div className="mb-4">
+                                <label className="text-xs font-bold text-slate-500 mb-1 block">السعر المطلوب (ج.م)</label>
+                                <input 
+                                    type="number" 
+                                    autoFocus
+                                    placeholder="00"
+                                    value={userPrice}
+                                    onChange={(e) => setUserPrice(e.target.value)}
+                                    className="w-full text-3xl font-black text-emerald-700 bg-emerald-50 rounded-xl p-4 border border-emerald-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder-emerald-200/50"
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl mb-6">
+                                <div className="bg-emerald-100 p-2 rounded-full"><Sparkles size={16} className="text-emerald-600" /></div>
+                                <div>
+                                    <p className="text-xs text-slate-500 font-bold">السعر العادل المقترح (AI):</p>
+                                    <p className="font-bold text-slate-800">{analysisResult.priceEstimate || 'غير محدد'} ج.م</p>
+                                </div>
+                            </div>
+
+                            <div className="flex gap-3">
+                                <Button onClick={() => handleFinalizeAction('resell')} disabled={!userPrice || parseInt(userPrice) <= 0}>نشر للبيع</Button>
+                                <Button variant="secondary" onClick={() => setSellMode(false)}>إلغاء</Button>
+                            </div>
+                        </div>
+                    )}
+
+                    {!sellMode && (
+                        <div className="pt-2 grid grid-cols-2 gap-3 sticky bottom-4 z-20">
+                          {analysisResult.decision !== 'recycle' ? (
+                              <>
+                                <Button onClick={() => setSellMode(true)}>
+                                     بيع الآن
+                                </Button>
+                                <Button variant="secondary" onClick={() => handleFinalizeAction('donate')} className="!text-blue-600 !border-blue-100 hover:!bg-blue-50">
+                                     تبرع <Heart size={18} className="fill-blue-600/20" />
+                                </Button>
+                              </>
+                          ) : (
+                              <Button variant="recycle" className="col-span-2" onClick={() => console.log('Saved upcycling idea!')}>
+                                 <Scissors size={18} /> حفظ فكرة التدوير
+                              </Button>
+                          )}
+                        </div>
+                    )}
+
+                    <div className="space-y-3">
+                        {(analysisResult.actions && analysisResult.actions.length > 0) && (
+                            <div className="bg-white rounded-2xl border border-slate-100 p-4">
+                                <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2 text-sm"><Wrench size={16}/> نصائح الصيانة والإصلاح:</h4>
+                                <ul className="space-y-2 list-none p-0">
+                                    {analysisResult.actions.map((act, i) => (
+                                        <li key={i} className="flex gap-2 text-sm text-slate-600">
+                                            <Check size={16} className="text-emerald-500 shrink-0" /> {act}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {(analysisResult.condition === 'جيدة' || analysisResult.condition === 'ممتازة' || analysisResult.condition === 'تحتاج صيانة') && (
+                                    <p className="mt-3 text-sm text-emerald-600 font-bold bg-emerald-50 p-2 rounded-lg flex items-center">
+                                        <Info size={16} className="shrink-0 ml-2" /> حالتها تستحق الاحتفاظ بها! من الأفضل إصلاحها أولاً.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        
+                        {analysisResult.upcyclingIdea && (
+                            <div className="bg-teal-50 border border-teal-100 rounded-2xl p-5">
+                                <h4 className="font-bold text-teal-800 mb-2 flex items-center gap-2"><Sparkles size={16}/> فكرة تحويل (إعادة تدوير):</h4>
+                                <p className="text-slate-700 text-sm leading-relaxed">{analysisResult.upcyclingIdea}</p>
+                            </div>
+                        )}
+                    </div>
+                  </div>
+                );
+            } else if (currentView === 'marketplace') {
+                // MARKETPLACE VIEW
+                mainContent = (
+                  <div className="space-y-6 animate-fade-in">
+                    <div className="bg-white p-5 rounded-3xl shadow-lg border border-slate-100 sticky top-20 z-10">
+                        <h3 className="font-bold text-slate-800 mb-4 text-lg">سوق الملابس المستدامة</h3>
+                        
+                        <div className="mb-4">
+                             <p className="text-sm font-bold text-slate-700 mb-2">تصنيف الملابس:</p>
+                            <div className="flex gap-2 overflow-x-auto pb-3 border-b border-slate-100">
+                                {['الكل', ...allCategories].map(cat => (
+                                    <button 
+                                        key={cat} 
+                                        onClick={() => setFilterCategory(cat)}
+                                        className={`px-4 py-2 rounded-full text-sm font-medium shrink-0 transition-colors ${
+                                            filterCategory === cat 
+                                                ? 'bg-emerald-600 text-white shadow-md' 
+                                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                        }`}
+                                    >
+                                        {cat}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-sm font-bold text-slate-700 flex justify-between items-center mb-1">
+                                الحد الأقصى للسعر:
+                                <span className="text-emerald-600 text-lg font-black">{maxPrice} ج.م</span>
+                            </label>
+                            <input 
+                                type="range" 
+                                min="0" 
+                                max="500" 
+                                step="50" 
+                                value={maxPrice}
+                                onChange={(e) => setMaxPrice(parseInt(e.target.value))}
+                                className="w-full h-2 bg-emerald-100 rounded-lg appearance-none cursor-pointer range-lg accent-emerald-600"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4">
+                        {filteredMarketItems.length > 0 ? (
+                            filteredMarketItems.map((item) => (
+                              <div key={item.id} onClick={() => { setSelectedMarketItem(item); setCurrentView('productDetail'); }} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex gap-4 hover:shadow-md transition-all cursor-pointer">
+                                <div className="w-24 h-24 bg-slate-100 rounded-xl flex-shrink-0 overflow-hidden relative">
+                                  <span className={`absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-full font-bold text-white shadow-sm z-10 ${item.status === 'بيع' ? 'bg-emerald-500' : 'bg-blue-500'}`}>
+                                    {item.status}
+                                  </span>
+                                  <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
+                                </div>
+                                <div className="flex-1 flex flex-col justify-between py-1">
+                                  <div>
+                                    <div className="flex justify-between items-start">
+                                      <h4 className="font-bold text-slate-800">{item.title}</h4>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                                      <Info size={12} /> القسم: {item.category}
+                                    </p>
+                                  </div>
+                                  <div className="flex justify-between items-end">
+                                    <span className="font-bold text-emerald-600 text-lg">{item.price}</span>
+                                    <button className="text-xs text-slate-400 hover:text-emerald-600 underline">تفاصيل</button>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                        ) : (
+                            <div className="text-center p-10 bg-white rounded-2xl shadow-sm">
+                                <ShoppingBag size={40} className="text-slate-300 mx-auto mb-3" />
+                                <p className="text-slate-600 font-medium">لا توجد منتجات حالياً. كن أول من يضيف قطعة إلى السوق!</p>
+                            </div>
+                        )}
+                    </div>
+                  </div>
+                );
+            }
+
+            // Main Layout
+            return (
+              <div className="min-h-screen bg-slate-50 font-sans pb-24 max-w-md mx-auto shadow-2xl border-x border-slate-200 overflow-hidden relative">
+                
+                {/* Header */}
+                <header className="bg-white px-5 py-4 shadow-sm flex justify-between items-center sticky top-0 z-30">
+                  <div 
+                      onClick={() => setCurrentView('home')} 
+                      className="flex items-center gap-2 text-emerald-700 cursor-pointer hover:opacity-80 transition-opacity"
+                  >
+                    <NewSwapzyLogo size={32} />
+                    <span className="font-black text-xl tracking-tight text-slate-800">Swapzy</span>
+                  </div>
+                  
+                  {/* زر البروفايل */}
+                  <div onClick={() => setCurrentView('profile')} className="flex items-center gap-2 cursor-pointer p-1 rounded-full hover:bg-slate-50 transition-colors">
+                      <div className="text-right hidden sm:block">
+                          <p className="text-xs font-bold text-slate-700">{userProfile.name}</p>
+                      </div>
+                      <div className="w-10 h-10 bg-slate-100 rounded-full border-2 border-slate-100 overflow-hidden shadow-sm">
+                          <img src={userProfile.avatar} alt="User" className="w-full h-full object-cover" />
+                      </div>
+                  </div>
+                </header>
+
+                <main className="p-5 min-h-[80vh]">
+                  {mainContent}
+                </main>
+
+                {/* Navigation */}
+                <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 backdrop-blur-md border-t border-slate-200 px-8 py-2 flex justify-between items-center z-30 pb-6">
+                  <button onClick={() => setCurrentView('home')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentView === 'home' ? 'text-emerald-600' : 'text-slate-400'}`}>
+                    <Home size={24} strokeWidth={currentView === 'home' ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold">الرئيسية</span>
+                  </button>
+                  
+                  <button onClick={() => setCurrentView(analysisResult ? 'result' : 'camera')} className="relative -top-6">
+                    <div className={`w-16 h-16 rounded-full flex items-center justify-center shadow-xl border-4 border-slate-50 transform transition-transform active:scale-95 ${currentView === 'camera' || currentView === 'result' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'}`}>
+                      <Camera size={28} />
+                    </div>
+                  </button>
+                  
+                  <button onClick={() => setCurrentView('marketplace')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentView === 'marketplace' ? 'text-emerald-600' : 'text-slate-400'}`}>
+                    <ShoppingBag size={24} strokeWidth={currentView === 'marketplace' ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold">السوق</span>
+                  </button>
+                </nav>
+              </div>
+            );
+          }
+        }
+        
+        ReactDOM.render(<App />, document.getElementById('root'));
+
+    </script>
+</body>
+</html>
